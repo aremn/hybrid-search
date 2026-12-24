@@ -1,6 +1,7 @@
 import pytest
 from conftest import EVERYONE, document
 
+from hybrid_search.cli import text_files
 from hybrid_search.search import Mode, fuse, search
 from hybrid_search.store import Chunk, split
 
@@ -103,6 +104,17 @@ def test_a_source_is_replaced_as_a_whole_and_others_stay(store):
 
     assert sorted(found(store, "car")) == ["dev/readme", "hr-2/old"]
     assert found(store, "car", {"hr"}) == ["hr/readme"]
+
+
+def test_a_source_cannot_be_inside_another_one(store):
+    with pytest.raises(ValueError, match="slash"):
+        store.sync("hr/old", [document("a", "car")])
+
+
+def test_files_are_found_whatever_the_case_of_the_extension(tmp_path):
+    for name in ("a.md", "B.MD", "c.TXT", "d.pdf"):
+        (tmp_path / name).write_text("car")
+    assert {path.name for path in text_files(tmp_path)} == {"a.md", "B.MD", "c.TXT"}
 
 
 def test_a_failed_sync_deletes_nothing(store, embedder, monkeypatch):

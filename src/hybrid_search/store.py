@@ -87,6 +87,9 @@ class Store:
 
         A file that somebody deleted or withdrew must not stay in the answers.
         """
+        if "/" in source:
+            # Otherwise syncing "a" would delete the documents of "a/b".
+            raise ValueError(f"A source name cannot contain a slash: {source}")
         documents = [replace(document, id=f"{source}/{document.id}") for document in documents]
         with self._db.transaction():
             embedded = self.put(documents)
