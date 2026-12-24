@@ -30,7 +30,10 @@ def main() -> None:
 
     store = Store(os.environ["DATABASE_URL"], LocalEmbedder())
     if args.command == "index":
-        documents = [read(path, args.folder, args.groups) for path in text_files(args.folder)]
+        try:
+            documents = [read(path, args.folder, args.groups) for path in text_files(args.folder)]
+        except OSError as error:
+            sys.exit(f"The index was not changed: {error}")
         if not documents:
             # A wrong path or an unmounted disk must not empty the index.
             sys.exit(f"No .md or .txt files in {args.folder}")
@@ -51,10 +54,19 @@ def main() -> None:
 
 
 def text_files(folder: Path) -> list[Path]:
+    def stop(error: OSError) -> None:
+        # Skipped, the files of an unreadable folder would be deleted from the index.
+        raise error
+
+    root = folder.resolve()
     return sorted(
         path
-        for path in folder.rglob("*")
-        if path.suffix.lower() in {".md", ".txt"} and path.is_file()
+        for parent, _, names in folder.walk(on_error=stop)
+        for path in (parent / name for name in names)
+        if path.suffix.lower() in {".md", ".txt"}
+        and path.is_file()
+        # A link must not bring in a document that other groups own.
+        and path.resolve().is_relative_to(root)
     )
 
 

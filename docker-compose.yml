@@ -2,7 +2,7 @@ services:
   db:
     image: pgvector/pgvector:pg17
     environment: { POSTGRES_USER: search, POSTGRES_PASSWORD: search, POSTGRES_DB: search }
-    ports: ["5432:5432"]
+    ports: ["127.0.0.1:5432:5432"]  # the password is public
     volumes: ["data:/var/lib/postgresql/data"]
 
 volumes:

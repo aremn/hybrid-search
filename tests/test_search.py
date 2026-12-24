@@ -166,6 +166,33 @@ def test_files_are_found_whatever_the_case_of_the_extension(tmp_path):
     assert {path.name for path in text_files(tmp_path)} == {"a.md", "B.MD", "c.TXT"}
 
 
+def test_an_unreadable_folder_is_an_error_and_not_an_empty_one(tmp_path, monkeypatch):
+    private = tmp_path / "private"
+    private.mkdir()
+    scandir = os.scandir
+
+    def denied(path="."):
+        if os.fspath(path) == str(private):
+            raise PermissionError(path)
+        return scandir(path)
+
+    monkeypatch.setattr(os, "scandir", denied)
+    with pytest.raises(PermissionError):
+        text_files(tmp_path)
+
+
+def test_a_link_out_of_the_folder_is_not_indexed(tmp_path):
+    (tmp_path / "board").mkdir()
+    (tmp_path / "staff").mkdir()
+    (tmp_path / "board" / "salaries.md").write_text("secret")
+    (tmp_path / "staff" / "a.md").write_text("car")
+    try:
+        (tmp_path / "staff" / "b.md").symlink_to(tmp_path / "board" / "salaries.md")
+    except OSError:
+        pytest.skip("Windows allows links only to developers")
+    assert [path.name for path in text_files(tmp_path / "staff")] == ["a.md"]
+
+
 def test_a_failed_sync_deletes_nothing(store, embedder, monkeypatch):
     store.sync("hr", [document("a", "car"), document("b", "car")])
     monkeypatch.setattr(embedder, "documents", lambda texts: 1 / 0)
