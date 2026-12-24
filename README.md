@@ -96,6 +96,8 @@ MCP_SERVERS='{"docs": {"url": "http://127.0.0.1:9100/mcp", "read_only": ["search
   position (reciprocal rank fusion).
 - **Replacing a document is atomic.** Text, vectors and term counts change in one transaction. If
   embedding fails, the old version stays searchable.
+- **A folder is the source of truth.** `index` also removes documents whose files are gone. Ids start with
+  the folder's name, so files with one name from two teams do not replace each other.
 - **Unchanged text is not embedded again**, and new permissions apply at once.
 
 ## Tests
@@ -123,4 +125,4 @@ uv run python evals/permissions.py --database-url $SCIFACT_URL
 - Word rarity is counted over all documents, so scores depend a little on texts the user cannot
   see. The texts themselves never leave the database.
 - One server process serves one set of groups.
-- `index` adds and updates files. It does not remove documents whose files were deleted.
+- Groups are given per folder when it is indexed, not read from the files.

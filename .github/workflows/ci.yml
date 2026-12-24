@@ -35,5 +35,8 @@ jobs:
         run: |
           uv run hybrid-search index examples --group staff
           uv run hybrid-search search "how many days off do I get" --group staff --mode reranked | tee found.txt
-          head -1 found.txt | grep -q vacation.md
+          head -1 found.txt | grep -q examples/vacation.md
           test -z "$(uv run hybrid-search search 'days off' --group guests)"
+          rm examples/vacation.md
+          uv run hybrid-search index examples --group staff | grep "0 new or changed, 1 deleted"
+          test -z "$(uv run hybrid-search search 'vacation' --group staff | grep vacation.md)"

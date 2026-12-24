@@ -12,8 +12,11 @@ from hybrid_search.store import Document, Store
 def main() -> None:
     parser = argparse.ArgumentParser(prog="hybrid-search")
     commands = parser.add_subparsers(dest="command", required=True)
-    index = commands.add_parser("index", help="add the .md and .txt files of a folder")
+    index = commands.add_parser(
+        "index", help="make the index match the .md and .txt files of a folder"
+    )
     index.add_argument("folder", type=Path)
+    index.add_argument("--source", help="prefix of the document ids, the folder's name by default")
     find = commands.add_parser("search", help="search once")
     find.add_argument("query")
     serve = commands.add_parser("serve", help="serve search as MCP tools over HTTP")
@@ -28,8 +31,12 @@ def main() -> None:
     store = Store(os.environ["DATABASE_URL"], LocalEmbedder())
     if args.command == "index":
         documents = [read(path, args.folder, args.groups) for path in text_files(args.folder)]
-        embedded = store.put(documents)
-        print(f"{len(documents)} documents, {embedded} new or changed")
+        if not documents:
+            # A wrong path or an unmounted disk must not empty the index.
+            sys.exit(f"No .md or .txt files in {args.folder}")
+        source = args.source or args.folder.resolve().name
+        embedded, deleted = store.sync(source, documents)
+        print(f"{len(documents)} documents, {embedded} new or changed, {deleted} deleted")
         return
 
     reranker = LocalReranker() if args.mode == Mode.RERANKED else None

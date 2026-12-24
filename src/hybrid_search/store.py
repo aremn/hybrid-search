@@ -1,7 +1,7 @@
 """Documents, their chunks and two ways to rank them, all in PostgreSQL."""
 
 from collections.abc import Collection, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from importlib.resources import files
 
 import psycopg
@@ -81,6 +81,20 @@ class Store:
 
     def close(self) -> None:
         self._db.close()
+
+    def sync(self, source: str, documents: Sequence[Document]) -> tuple[int, int]:
+        """Make the store hold exactly these documents of a source. Return embedded and deleted.
+
+        A file that somebody deleted or withdrew must not stay in the answers.
+        """
+        documents = [replace(document, id=f"{source}/{document.id}") for document in documents]
+        with self._db.transaction():
+            embedded = self.put(documents)
+            deleted = self._db.execute(
+                "DELETE FROM documents WHERE starts_with(id, %s) AND id <> ALL(%s)",
+                [f"{source}/", [document.id for document in documents]],
+            ).rowcount
+        return embedded, deleted
 
     def put(self, documents: Sequence[Document]) -> int:
         """Add or replace documents. Return how many had new text and were embedded."""

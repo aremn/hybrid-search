@@ -94,6 +94,25 @@ def test_a_failed_embedding_keeps_the_old_document(store, embedder, monkeypatch)
     assert found(store, "car", mode=Mode.WORDS) == ["a"]
 
 
+def test_a_source_is_replaced_as_a_whole_and_others_stay(store):
+    store.sync("hr", [document("readme", "car salary", {"hr"}), document("old", "car")])
+    store.sync("hr-2", [document("old", "car")])
+    assert store.sync("dev", [document("readme", "car build")]) == (1, 0)
+
+    assert store.sync("hr", [document("readme", "car salary", {"hr"})]) == (0, 1)
+
+    assert sorted(found(store, "car")) == ["dev/readme", "hr-2/old"]
+    assert found(store, "car", {"hr"}) == ["hr/readme"]
+
+
+def test_a_failed_sync_deletes_nothing(store, embedder, monkeypatch):
+    store.sync("hr", [document("a", "car"), document("b", "car")])
+    monkeypatch.setattr(embedder, "documents", lambda texts: 1 / 0)
+    with pytest.raises(ZeroDivisionError):
+        store.sync("hr", [document("a", "storm")])
+    assert sorted(found(store, "car", mode=Mode.WORDS)) == ["hr/a", "hr/b"]
+
+
 def test_a_long_document_appears_once(store):
     store.put([document("long", "car " * 900), document("short", "car")])
     assert sorted(found(store, "car")) == ["long", "short"]
