@@ -50,7 +50,11 @@ def main() -> None:
 
 
 def text_files(folder: Path) -> list[Path]:
-    return sorted(path for path in folder.rglob("*") if path.suffix.lower() in {".md", ".txt"})
+    return sorted(
+        path
+        for path in folder.rglob("*")
+        if path.suffix.lower() in {".md", ".txt"} and path.is_file()
+    )
 
 
 def read(path: Path, folder: Path, groups: list[str]) -> Document:

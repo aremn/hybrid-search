@@ -128,5 +128,7 @@ uv run python evals/permissions.py --database-url $SCIFACT_URL
   thousands of chunks. Millions need these numbers stored.
 - Word rarity is counted over all documents, so scores depend a little on texts the user cannot
   see. The texts themselves never leave the database.
+- Each ranking looks at its 50 best chunks, and the reranker at 30. One long document can take many
+  of these places, and then fewer documents are returned than asked for.
 - One server process serves one set of groups.
 - Groups are given per folder when it is indexed, not read from the files.

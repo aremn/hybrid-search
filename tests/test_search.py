@@ -1,9 +1,13 @@
+import os
+from concurrent.futures import ThreadPoolExecutor, wait
+from threading import Event
+
 import pytest
-from conftest import EVERYONE, document
+from conftest import EVERYONE, TopicEmbedder, document
 
 from hybrid_search.cli import text_files
 from hybrid_search.search import Mode, fuse, search
-from hybrid_search.store import Chunk, split
+from hybrid_search.store import Chunk, Store, split
 
 
 def found(store, query, groups=EVERYONE, **kwargs):
@@ -106,6 +110,28 @@ def test_a_source_is_replaced_as_a_whole_and_others_stay(store):
     assert found(store, "car", {"hr"}) == ["hr/readme"]
 
 
+def test_of_two_syncs_at_once_the_second_one_stays(store, embedder, monkeypatch):
+    embedding, go_on = Event(), Event()
+    embed = embedder.documents
+
+    def slow(texts):
+        embedding.set()
+        go_on.wait(10)
+        return embed(texts)
+
+    monkeypatch.setattr(embedder, "documents", slow)
+    other = Store(os.environ["TEST_DATABASE_URL"], TopicEmbedder())
+    with ThreadPoolExecutor() as pool:
+        first = pool.submit(store.sync, "hr", [document("withdrawn", "car")])
+        assert embedding.wait(10)
+        second = pool.submit(other.sync, "hr", [document("current", "car")])
+        wait([second], timeout=0.5)
+        go_on.set()
+        assert (first.result(10), second.result(10)) == ((1, 0), (1, 1))
+    other.close()
+    assert found(store, "car") == ["hr/current"]
+
+
 def test_a_source_cannot_be_inside_another_one(store):
     with pytest.raises(ValueError, match="slash"):
         store.sync("hr/old", [document("a", "car")])
@@ -114,6 +140,7 @@ def test_a_source_cannot_be_inside_another_one(store):
 def test_files_are_found_whatever_the_case_of_the_extension(tmp_path):
     for name in ("a.md", "B.MD", "c.TXT", "d.pdf"):
         (tmp_path / name).write_text("car")
+    (tmp_path / "folder.md").mkdir()
     assert {path.name for path in text_files(tmp_path)} == {"a.md", "B.MD", "c.TXT"}
 
 

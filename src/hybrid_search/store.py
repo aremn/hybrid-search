@@ -92,6 +92,8 @@ class Store:
             raise ValueError(f"A source name cannot contain a slash: {source}")
         documents = [replace(document, id=f"{source}/{document.id}") for document in documents]
         with self._db.transaction():
+            # Two syncs do not see each other's new documents, so neither would delete them.
+            self._db.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", [source])
             embedded = self.put(documents)
             deleted = self._db.execute(
                 "DELETE FROM documents WHERE starts_with(id, %s) AND id <> ALL(%s)",
@@ -125,11 +127,14 @@ class Store:
 
     def _replace(self, document: Document) -> bool:
         """Lock the document. Return False if only its groups may have changed."""
-        self._db.execute(
-            "INSERT INTO documents VALUES (%s, '', '') ON CONFLICT DO NOTHING", [document.id]
-        )
+        # The update changes nothing. It locks the row, so a parallel call cannot delete it.
         old = self._db.execute(
-            "SELECT title, text FROM documents WHERE id = %s FOR UPDATE", [document.id]
+            """
+            INSERT INTO documents VALUES (%s, '', '')
+            ON CONFLICT (id) DO UPDATE SET title = documents.title
+            RETURNING title, text
+            """,
+            [document.id],
         ).fetchone()
         if old == (document.title, document.text):
             self._db.execute(
