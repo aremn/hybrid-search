@@ -1,0 +1,28 @@
+[project]
+name = "hybrid-search"
+version = "0.1.0"
+description = "Permission-aware hybrid search in PostgreSQL, measured on public datasets."
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = [
+    "fastembed>=0.7",
+    "mcp>=2.4",
+    "pgvector>=0.4",
+    "psycopg[binary]>=3.2",
+]
+
+[project.scripts]
+hybrid-search = "hybrid_search.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8.3", "ruff>=0.9"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]

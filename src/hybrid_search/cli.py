@@ -1,0 +1,51 @@
+import argparse
+import os
+import sys
+from pathlib import Path
+
+from hybrid_search.models import LocalEmbedder, LocalReranker
+from hybrid_search.search import Mode, search
+from hybrid_search.server import create_server
+from hybrid_search.store import Document, Store
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(prog="hybrid-search")
+    commands = parser.add_subparsers(dest="command", required=True)
+    index = commands.add_parser("index", help="add the .md and .txt files of a folder")
+    index.add_argument("folder", type=Path)
+    find = commands.add_parser("search", help="search once")
+    find.add_argument("query")
+    serve = commands.add_parser("serve", help="serve search as MCP tools over HTTP")
+    serve.add_argument("--host", default="127.0.0.1")
+    serve.add_argument("--port", type=int, default=9100)
+    for command in (index, find, serve):
+        command.add_argument("--group", action="append", required=True, dest="groups")
+    for command in (find, serve):
+        command.add_argument("--mode", type=Mode, choices=list(Mode), default=Mode.HYBRID)
+    args = parser.parse_args()
+
+    store = Store(os.environ["DATABASE_URL"], LocalEmbedder())
+    if args.command == "index":
+        documents = [read(path, args.folder, args.groups) for path in text_files(args.folder)]
+        embedded = store.put(documents)
+        print(f"{len(documents)} documents, {embedded} new or changed")
+        return
+
+    reranker = LocalReranker() if args.mode == Mode.RERANKED else None
+    if args.command == "search":
+        sys.stdout.reconfigure(encoding="utf-8")
+        for chunk in search(store, args.query, args.groups, mode=args.mode, reranker=reranker):
+            print(f"{chunk.document_id}\n    {' '.join(chunk.text.split())[:200]}")
+    else:
+        server = create_server(store, args.groups, args.mode, reranker)
+        server.run("streamable-http", host=args.host, port=args.port)
+
+
+def text_files(folder: Path) -> list[Path]:
+    return sorted(path for path in folder.rglob("*") if path.suffix in {".md", ".txt"})
+
+
+def read(path: Path, folder: Path, groups: list[str]) -> Document:
+    text = path.read_text(encoding="utf-8")
+    return Document(path.relative_to(folder).as_posix(), path.stem, text, frozenset(groups))
