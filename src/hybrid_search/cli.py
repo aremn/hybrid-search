@@ -1,5 +1,6 @@
 import argparse
 import os
+import stat
 import sys
 from pathlib import Path
 
@@ -30,8 +31,9 @@ def main() -> None:
 
     store = Store(os.environ["DATABASE_URL"], LocalEmbedder())
     if args.command == "index":
+        folder = args.folder.resolve()  # one release, even if the link moves to the next meanwhile
         try:
-            documents = [read(path, args.folder, args.groups) for path in text_files(args.folder)]
+            documents = [read(path, folder, args.groups) for path in text_files(folder)]
         except OSError as error:
             sys.exit(f"The index was not changed: {error}")
         if not documents:
@@ -64,10 +66,18 @@ def text_files(folder: Path) -> list[Path]:
         for parent, _, names in folder.walk(on_error=stop)
         for path in (parent / name for name in names)
         if path.suffix.lower() in {".md", ".txt"}
-        and path.is_file()
+        and _is_file(path)
         # A link must not bring in a document that other groups own.
         and path.resolve().is_relative_to(root)
     )
+
+
+def _is_file(path: Path) -> bool:
+    """Raises if it cannot tell. Path.is_file() of Python 3.14 says False then."""
+    try:
+        return stat.S_ISREG(path.stat().st_mode)
+    except FileNotFoundError:  # a link to nothing
+        return False
 
 
 def read(path: Path, folder: Path, groups: list[str]) -> Document:
