@@ -39,10 +39,9 @@ bootstrap over questions.
 | **Hybrid** | **0.358** | +0.019 (+0.005, +0.033) | 0.171 | 44 ms |
 | Hybrid, reranked | 0.357 | +0.017 (+0.000, +0.035) | 0.171 | 1,207 ms |
 
-- Hybrid search is the default. Its gain is small, and only NFCorpus is large enough to show it.
-- The reranker took 30 times longer on a CPU and improved nothing over plain hybrid search. It was
+- Hybrid search is the default. Its gain is small: clear on NFCorpus, within the noise on SciFact.
+- The reranker took about 30 times longer on a CPU and improved nothing over plain hybrid search. It was
   trained on web questions, so it may still help on other texts. It stays off until measured.
-- One set would have been misleading: SciFact alone does not prove that hybrid search helps.
 
 Scores for every question are in [evals/results](evals/results).
 
