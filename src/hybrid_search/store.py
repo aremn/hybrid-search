@@ -71,13 +71,26 @@ def split(text: str) -> list[str]:
 
 class Store:
     def __init__(self, url: str, embedder: Embedder) -> None:
-        self._db = psycopg.connect(url, autocommit=True)
-        self._db.execute(files("hybrid_search").joinpath("schema.sql").read_text("utf-8"))
+        self._url = url
+        self._embedder = embedder
+        with psycopg.connect(url, autocommit=True) as db:
+            db.execute(files("hybrid_search").joinpath("schema.sql").read_text("utf-8"))
+        self._connect()
+
+    def _connect(self) -> None:
+        self._db = psycopg.connect(self._url, autocommit=True)
         register_vector(self._db)
         # After a few searches PostgreSQL would switch to one plan for all users. It cannot know
         # how much a user may see, guesses 1%, and a search goes from 20 ms to 8 seconds.
         self._db.execute("SET plan_cache_mode = force_custom_plan")
-        self._embedder = embedder
+
+    def reconnect_if_lost(self) -> None:
+        """For a server that outlives its connection. Do not call it inside a transaction."""
+        try:
+            self._db.execute("SELECT 1")
+        except psycopg.OperationalError:
+            self._db.close()
+            self._connect()
 
     def close(self) -> None:
         self._db.close()

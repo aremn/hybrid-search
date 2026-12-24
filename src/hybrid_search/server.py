@@ -28,6 +28,7 @@ def create_server(
     def search_documents(query: str, limit: int = 5) -> list[Found]:
         """Find the documents that match a question best. Returns one passage of each."""
         with lock:
+            store.reconnect_if_lost()
             chunks = search(
                 store, query, groups, limit=min(max(limit, 1), 20), mode=mode, reranker=reranker
             )
@@ -37,6 +38,7 @@ def create_server(
     def read_document(document_id: str) -> str:
         """Read a whole document by its id."""
         with lock:
+            store.reconnect_if_lost()
             document = store.read(document_id, groups)
         if document is None:
             raise ToolError(f"No such document: {document_id}")

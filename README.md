@@ -131,4 +131,6 @@ uv run python evals/permissions.py --database-url $SCIFACT_URL
 - Each ranking looks at its 50 best chunks, and the reranker at 30. One long document can take many
   of these places, and then fewer documents are returned than asked for.
 - One server process serves one set of groups.
+- `index` stops at a folder without files and changes nothing, because the path may be wrong or a disk may be
+  missing. So the last document of a folder cannot be removed this way.
 - Groups are given per folder when it is indexed, not read from the files.

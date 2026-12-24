@@ -34,7 +34,8 @@ def main() -> None:
         if not documents:
             # A wrong path or an unmounted disk must not empty the index.
             sys.exit(f"No .md or .txt files in {args.folder}")
-        source = args.source or args.folder.resolve().name
+        # Not resolve(): a link to the current release keeps its own name when it moves to the next.
+        source = args.source or os.path.basename(os.path.abspath(args.folder))
         embedded, deleted = store.sync(source, documents)
         print(f"{len(documents)} documents, {embedded} new or changed, {deleted} deleted")
         return
