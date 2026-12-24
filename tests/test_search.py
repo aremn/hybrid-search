@@ -132,6 +132,28 @@ def test_of_two_syncs_at_once_the_second_one_stays(store, embedder, monkeypatch)
     assert found(store, "car") == ["hr/current"]
 
 
+def test_a_sync_and_a_put_at_once_do_not_block_each_other(store, embedder, monkeypatch):
+    store.sync("hr", [document("a", "car"), document("b", "car")])
+    embedding, go_on = Event(), Event()
+    embed = embedder.documents
+
+    def slow(texts):
+        embedding.set()
+        go_on.wait(10)
+        return embed(texts)
+
+    monkeypatch.setattr(embedder, "documents", slow)
+    other = Store(os.environ["TEST_DATABASE_URL"], TopicEmbedder())
+    with ThreadPoolExecutor() as pool:
+        first = pool.submit(store.sync, "hr", [document("b", "storm")])
+        assert embedding.wait(10)
+        second = pool.submit(other.put, [document("hr/a", "rain"), document("hr/b", "rain")])
+        wait([second], timeout=0.5)
+        go_on.set()
+        assert (first.result(10), second.result(10)) == ((1, 1), 2)
+    other.close()
+
+
 def test_a_source_cannot_be_inside_another_one(store):
     with pytest.raises(ValueError, match="slash"):
         store.sync("hr/old", [document("a", "car")])

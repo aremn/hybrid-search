@@ -92,8 +92,7 @@ class Store:
             raise ValueError(f"A source name cannot contain a slash: {source}")
         documents = [replace(document, id=f"{source}/{document.id}") for document in documents]
         with self._db.transaction():
-            # Two syncs do not see each other's new documents, so neither would delete them.
-            self._db.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", [source])
+            self._lock([source])
             embedded = self.put(documents)
             deleted = self._db.execute(
                 "DELETE FROM documents WHERE starts_with(id, %s) AND id <> ALL(%s)",
@@ -106,6 +105,7 @@ class Store:
         # The last version of an id wins. Sorted, so parallel calls lock in one order.
         latest = sorted({document.id: document for document in documents}.items())
         with self._db.transaction():
+            self._lock(sorted({id.partition("/")[0] for id, _ in latest if "/" in id}))
             changed = [document for _, document in latest if self._replace(document)]
             parts = [(document, part) for document in changed for part in split(document.text)]
             # The title goes into every chunk, so a chunk from the middle keeps its subject.
@@ -124,6 +124,15 @@ class Store:
                 )
             self._count_terms([document.id for document in changed])
         return len(changed)
+
+    def _lock(self, sources: list[str]) -> None:
+        """One writer per source at a time, until the transaction ends.
+
+        Two syncs do not see each other's new documents, so neither would delete them. And a sync
+        locks rows twice, to write and to delete, so a parallel put could end in a deadlock.
+        """
+        for source in sources:
+            self._db.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", [source])
 
     def _replace(self, document: Document) -> bool:
         """Lock the document. Return False if only its groups may have changed."""
