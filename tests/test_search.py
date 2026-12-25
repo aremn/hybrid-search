@@ -110,7 +110,7 @@ def test_a_source_is_replaced_as_a_whole_and_others_stay(store):
     assert found(store, "car", {"hr"}) == ["hr/readme"]
 
 
-def test_of_two_syncs_at_once_the_second_one_stays(store, embedder, monkeypatch):
+def test_of_two_syncs_at_once_the_second_one_stays(store, embedder, monkeypatch, database_url):
     embedding, go_on = Event(), Event()
     embed = embedder.documents
 
@@ -120,7 +120,7 @@ def test_of_two_syncs_at_once_the_second_one_stays(store, embedder, monkeypatch)
         return embed(texts)
 
     monkeypatch.setattr(embedder, "documents", slow)
-    other = Store(os.environ["TEST_DATABASE_URL"], TopicEmbedder())
+    other = Store(database_url, TopicEmbedder())
     with ThreadPoolExecutor() as pool:
         first = pool.submit(store.sync, "hr", [document("withdrawn", "car")])
         assert embedding.wait(10)
@@ -132,7 +132,9 @@ def test_of_two_syncs_at_once_the_second_one_stays(store, embedder, monkeypatch)
     assert found(store, "car") == ["hr/current"]
 
 
-def test_a_sync_and_a_put_at_once_do_not_block_each_other(store, embedder, monkeypatch):
+def test_a_sync_and_a_put_at_once_do_not_block_each_other(
+    store, embedder, monkeypatch, database_url
+):
     store.sync("hr", [document("a", "car"), document("b", "car")])
     embedding, go_on = Event(), Event()
     embed = embedder.documents
@@ -143,7 +145,7 @@ def test_a_sync_and_a_put_at_once_do_not_block_each_other(store, embedder, monke
         return embed(texts)
 
     monkeypatch.setattr(embedder, "documents", slow)
-    other = Store(os.environ["TEST_DATABASE_URL"], TopicEmbedder())
+    other = Store(database_url, TopicEmbedder())
     with ThreadPoolExecutor() as pool:
         first = pool.submit(store.sync, "hr", [document("b", "storm")])
         assert embedding.wait(10)

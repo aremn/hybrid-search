@@ -111,8 +111,9 @@ export TEST_DATABASE_URL=postgresql://search:search@localhost:5432/search
 uv run pytest
 ```
 
-The tests delete the tables in that database. They use a real PostgreSQL and the MCP protocol, with
-a predictable embedder instead of the model. CI also runs the commands above with the real models.
+Pytest creates a separate database on that server and drops it after the run. The Compose user
+can create databases and install pgvector. The tests use real PostgreSQL and the MCP protocol,
+with a predictable embedder instead of the model. CI also runs the commands above with the real models.
 
 To repeat the measurements, create one empty database per dataset:
 

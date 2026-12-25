@@ -2,10 +2,13 @@ import os
 import re
 import zlib
 from collections.abc import Iterator
+from uuid import uuid4
 
 import numpy as np
 import psycopg
 import pytest
+from psycopg import sql
+from psycopg.conninfo import make_conninfo
 
 from hybrid_search.store import Document, Store
 
@@ -43,11 +46,23 @@ def embedder() -> TopicEmbedder:
     return TopicEmbedder()
 
 
+@pytest.fixture(scope="session")
+def database_url() -> Iterator[str]:
+    # The README points at the same database that holds the user's index.
+    base = os.environ["TEST_DATABASE_URL"]
+    name = f"hybrid_test_{uuid4().hex}"
+    with psycopg.connect(base, autocommit=True) as db:
+        db.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(name)))
+        try:
+            yield make_conninfo(base, dbname=name)
+        finally:
+            db.execute(sql.SQL("DROP DATABASE {} WITH (FORCE)").format(sql.Identifier(name)))
+
+
 @pytest.fixture
-def store(embedder: TopicEmbedder) -> Iterator[Store]:
-    url = os.environ["TEST_DATABASE_URL"]
-    with psycopg.connect(url, autocommit=True) as db:
+def store(embedder: TopicEmbedder, database_url: str) -> Iterator[Store]:
+    with psycopg.connect(database_url, autocommit=True) as db:
         db.execute("DROP TABLE IF EXISTS postings, chunks, documents")
-    store = Store(url, embedder)
+    store = Store(database_url, embedder)
     yield store
     store.close()

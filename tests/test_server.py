@@ -1,5 +1,4 @@
 import asyncio
-import os
 
 import psycopg
 from conftest import EVERYONE, document
@@ -43,9 +42,9 @@ def test_a_model_cannot_reach_other_groups(store):
     assert widened.is_error or widened.structured_content == {"result": []}
 
 
-def test_the_server_works_again_after_the_database_was_restarted(store):
+def test_the_server_works_again_after_the_database_was_restarted(store, database_url):
     store.put([document("a", "car price")])
-    with psycopg.connect(os.environ["TEST_DATABASE_URL"], autocommit=True) as db:
+    with psycopg.connect(database_url, autocommit=True) as db:
         db.execute("SELECT pg_terminate_backend(%s)", [store._db.info.backend_pid])
     found, text = ask(
         store,
