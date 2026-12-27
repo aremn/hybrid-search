@@ -62,7 +62,7 @@ def main() -> None:
         if args.command == "search":
             sys.stdout.reconfigure(encoding="utf-8")
             for chunk in search(store, args.query, args.groups, mode=args.mode, reranker=reranker):
-                print(f"{chunk.document_id}\n    {' '.join(chunk.text.split())[:200]}")
+                print(f"{chunk.document_id}\n    {' '.join(chunk.text.split())}")
         else:
             server = create_server(store, args.groups, args.mode, reranker)
             server.run("streamable-http", host=args.host, port=args.port)

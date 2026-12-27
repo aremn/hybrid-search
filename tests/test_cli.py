@@ -7,7 +7,7 @@ import pytest
 
 from hybrid_search import cli
 from hybrid_search.search import Mode
-from hybrid_search.store import Store
+from hybrid_search.store import Chunk, Store
 
 
 @pytest.fixture
@@ -107,6 +107,15 @@ def test_words_search_without_model(run_cli):
         run_cli("search", "leave", "--mode", "words")
         store.assert_called_once_with("test", None)
         store.return_value.by_words.assert_called_once()
+
+
+def test_search_shows_the_answer_late_in_the_passage(run_cli, capfd):
+    answer = "Error code LP-07 at startup means the battery must be replaced."
+    passage = "Laptop maintenance instructions. " * 10 + answer
+    with patch.object(cli, "Store") as store:
+        store.return_value.by_words.return_value = [Chunk(1, "examples/laptops.md", passage)]
+        run_cli("search", "LP-07", "--mode", "words")
+    assert answer in capfd.readouterr().out
 
 
 def test_words_server_without_model(run_cli):
