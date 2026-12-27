@@ -7,7 +7,7 @@ from pathlib import Path
 from hybrid_search.models import LocalEmbedder, LocalReranker
 from hybrid_search.search import Mode, search
 from hybrid_search.server import create_server
-from hybrid_search.store import Document, Store
+from hybrid_search.store import Document, Store, validate_source
 
 
 def main() -> None:
@@ -29,22 +29,31 @@ def main() -> None:
         command.add_argument("--mode", type=Mode, choices=list(Mode), default=Mode.HYBRID)
     args = parser.parse_args()
 
-    store = Store(os.environ["DATABASE_URL"], LocalEmbedder())
+    url = os.getenv("DATABASE_URL", "")
+    if not url.strip():
+        sys.exit("Set DATABASE_URL to the PostgreSQL connection string.")
+
     if args.command == "index":
-        folder = args.folder.resolve()  # one release, even if the link moves to the next meanwhile
+        # Not resolve(): a link to the current release keeps its own name when it moves to the next.
+        source = args.source or os.path.basename(os.path.abspath(args.folder))
         try:
+            validate_source(source)
+        except ValueError as error:
+            sys.exit(str(error))
+        try:
+            folder = args.folder.resolve()  # one release even if the link moves meanwhile
             documents = [read(path, folder, args.groups) for path in text_files(folder)]
-        except OSError as error:
+        except (OSError, UnicodeDecodeError) as error:
             sys.exit(f"The index was not changed: {error}")
         if not documents:
             # A wrong path or an unmounted disk must not empty the index.
             sys.exit(f"No .md or .txt files in {args.folder}")
-        # Not resolve(): a link to the current release keeps its own name when it moves to the next.
-        source = args.source or os.path.basename(os.path.abspath(args.folder))
+        store = Store(url, LocalEmbedder())
         embedded, deleted = store.sync(source, documents)
         print(f"{len(documents)} documents, {embedded} new or changed, {deleted} deleted")
         return
 
+    store = Store(url, None if args.mode == Mode.WORDS else LocalEmbedder())
     reranker = LocalReranker() if args.mode == Mode.RERANKED else None
     if args.command == "search":
         sys.stdout.reconfigure(encoding="utf-8")

@@ -69,8 +69,14 @@ def split(text: str) -> list[str]:
     return [" ".join(words[start : start + CHUNK_WORDS]) for start in starts]
 
 
+def validate_source(source: str) -> None:
+    if "/" in source:
+        # Otherwise syncing "a" would delete the documents of "a/b".
+        raise ValueError(f"A source name cannot contain a slash: {source}")
+
+
 class Store:
-    def __init__(self, url: str, embedder: Embedder) -> None:
+    def __init__(self, url: str, embedder: Embedder | None) -> None:
         self._url = url
         self._embedder = embedder
         with psycopg.connect(url, autocommit=True) as db:
@@ -100,9 +106,7 @@ class Store:
 
         A file that somebody deleted or withdrew must not stay in the answers.
         """
-        if "/" in source:
-            # Otherwise syncing "a" would delete the documents of "a/b".
-            raise ValueError(f"A source name cannot contain a slash: {source}")
+        validate_source(source)
         documents = [replace(document, id=f"{source}/{document.id}") for document in documents]
         with self._db.transaction():
             self._lock([source])
@@ -115,6 +119,8 @@ class Store:
 
     def put(self, documents: Sequence[Document]) -> int:
         """Add or replace documents. Return how many had new text and were embedded."""
+        if self._embedder is None:
+            raise ValueError("Indexing needs an embedder")
         # The last version of an id wins. Sorted, so parallel calls lock in one order.
         latest = sorted({document.id: document for document in documents}.items())
         with self._db.transaction():
@@ -211,6 +217,8 @@ class Store:
         return [Chunk(*row) for row in rows]
 
     def by_meaning(self, query: str, groups: Collection[str], limit: int) -> list[Chunk]:
+        if self._embedder is None:
+            raise ValueError("Vector search needs an embedder")
         embedding = self._embedder.query(query)
         with self._db.transaction():
             # The index knows nothing about groups. Without these settings it returns its nearest
