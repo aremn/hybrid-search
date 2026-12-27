@@ -16,6 +16,7 @@ import urllib.request
 import zipfile
 from collections import defaultdict
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import numpy as np
 
@@ -70,13 +71,24 @@ def main() -> None:
     print(table(result))
 
 
-def load(
-    dataset: str, folder: Path
-) -> tuple[list[Document], dict[str, str], dict[str, dict[str, int]]]:
+type Dataset = tuple[list[Document], dict[str, str], dict[str, dict[str, int]]]
+
+
+def load(dataset: str, folder: Path) -> Dataset:
     path = folder / f"{dataset}.zip"
-    if not path.exists():
-        folder.mkdir(parents=True, exist_ok=True)
-        urllib.request.urlretrieve(URL.format(dataset), path)
+    if path.exists():
+        return read_dataset(dataset, path)
+
+    folder.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=folder) as temp:
+        download = Path(temp) / path.name
+        urllib.request.urlretrieve(URL.format(dataset), download)
+        data = read_dataset(dataset, download)
+        download.replace(path)
+        return data
+
+
+def read_dataset(dataset: str, path: Path) -> Dataset:
     with zipfile.ZipFile(path) as archive:
 
         def read(name: str) -> io.TextIOWrapper:
