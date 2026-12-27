@@ -5,6 +5,15 @@
 Search over company documents where every user sees only their own. Keyword search, vector search
 and permissions live in one PostgreSQL database, and an agent uses it through MCP.
 
+Filtering by permissions quietly breaks vector search. For a user who may see 1% of the texts:
+
+| | Results, of 10 | Of the true ten |
+| --- | --- | --- |
+| pgvector by default | 1.0 | 9.6% |
+| **This project** | **10.0** | **99.8%** |
+
+[How it was measured](#permissions-break-vector-search-quietly)
+
 ```mermaid
 flowchart LR
     Q[Question] --> W[BM25 by words]
