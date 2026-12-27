@@ -2,6 +2,7 @@ import argparse
 import os
 import stat
 import sys
+from contextlib import closing
 from pathlib import Path
 
 from hybrid_search.models import LocalEmbedder, LocalReranker
@@ -48,20 +49,23 @@ def main() -> None:
         if not documents:
             # A wrong path or an unmounted disk must not empty the index.
             sys.exit(f"No .md or .txt files in {args.folder}")
-        store = Store(url, LocalEmbedder())
-        embedded, deleted = store.sync(source, documents)
-        print(f"{len(documents)} documents, {embedded} new or changed, {deleted} deleted")
-        return
 
-    store = Store(url, None if args.mode == Mode.WORDS else LocalEmbedder())
-    reranker = LocalReranker() if args.mode == Mode.RERANKED else None
-    if args.command == "search":
-        sys.stdout.reconfigure(encoding="utf-8")
-        for chunk in search(store, args.query, args.groups, mode=args.mode, reranker=reranker):
-            print(f"{chunk.document_id}\n    {' '.join(chunk.text.split())[:200]}")
-    else:
-        server = create_server(store, args.groups, args.mode, reranker)
-        server.run("streamable-http", host=args.host, port=args.port)
+    with closing(Store(url, None)) as store:
+        if args.command == "index" or args.mode != Mode.WORDS:
+            store.embedder = LocalEmbedder()
+        if args.command == "index":
+            embedded, deleted = store.sync(source, documents)
+            print(f"{len(documents)} documents, {embedded} new or changed, {deleted} deleted")
+            return
+
+        reranker = LocalReranker() if args.mode == Mode.RERANKED else None
+        if args.command == "search":
+            sys.stdout.reconfigure(encoding="utf-8")
+            for chunk in search(store, args.query, args.groups, mode=args.mode, reranker=reranker):
+                print(f"{chunk.document_id}\n    {' '.join(chunk.text.split())[:200]}")
+        else:
+            server = create_server(store, args.groups, args.mode, reranker)
+            server.run("streamable-http", host=args.host, port=args.port)
 
 
 def text_files(folder: Path) -> list[Path]:

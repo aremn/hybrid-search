@@ -78,7 +78,7 @@ def validate_source(source: str) -> None:
 class Store:
     def __init__(self, url: str, embedder: Embedder | None) -> None:
         self._url = url
-        self._embedder = embedder
+        self.embedder = embedder
         with psycopg.connect(url, autocommit=True) as db:
             db.execute(files("hybrid_search").joinpath("schema.sql").read_text("utf-8"))
         self._connect()
@@ -119,7 +119,7 @@ class Store:
 
     def put(self, documents: Sequence[Document]) -> int:
         """Add or replace documents. Return how many had new text and were embedded."""
-        if self._embedder is None:
+        if self.embedder is None:
             raise ValueError("Indexing needs an embedder")
         # The last version of an id wins. Sorted, so parallel calls lock in one order.
         latest = sorted({document.id: document for document in documents}.items())
@@ -132,7 +132,7 @@ class Store:
             rows = [
                 (document.id, text, sorted(document.groups), embedding)
                 for (document, _), text, embedding in zip(
-                    parts, texts, self._embedder.documents(texts), strict=True
+                    parts, texts, self.embedder.documents(texts), strict=True
                 )
             ]
             with self._db.cursor() as cursor:
@@ -217,9 +217,9 @@ class Store:
         return [Chunk(*row) for row in rows]
 
     def by_meaning(self, query: str, groups: Collection[str], limit: int) -> list[Chunk]:
-        if self._embedder is None:
+        if self.embedder is None:
             raise ValueError("Vector search needs an embedder")
-        embedding = self._embedder.query(query)
+        embedding = self.embedder.query(query)
         with self._db.transaction():
             # The index knows nothing about groups. Without these settings it returns its nearest
             # chunks, the filter drops them, and a user with few documents finds nothing.

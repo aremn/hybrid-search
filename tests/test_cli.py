@@ -2,6 +2,7 @@ import sys
 from pathlib import Path
 from unittest.mock import Mock, patch
 
+import psycopg
 import pytest
 
 from hybrid_search import cli
@@ -13,7 +14,7 @@ from hybrid_search.store import Store
 def run_cli(monkeypatch):
     monkeypatch.setenv("DATABASE_URL", "test")
     monkeypatch.setattr(cli, "LocalEmbedder", Mock(side_effect=AssertionError("loaded model")))
-    monkeypatch.setattr(cli, "Store", Mock(side_effect=AssertionError("opened database")))
+    monkeypatch.setattr(psycopg, "connect", Mock(side_effect=AssertionError("opened database")))
 
     def run(*args: str) -> None:
         monkeypatch.setattr(sys, "argv", ["hybrid-search", *args, "--group", "staff"])
@@ -48,16 +49,56 @@ def test_invalid_index_inputs(run_cli, tmp_path: Path):
         run_cli("index", str(tmp_path), "--source", "a/b")
 
 
+@pytest.mark.parametrize(
+    "args",
+    [
+        ("index", "examples"),
+        ("search", "leave"),
+        ("serve",),
+        ("search", "leave", "--mode", "reranked"),
+        ("serve", "--mode", "reranked"),
+    ],
+)
+def test_connection_failure_skips_models(run_cli, args):
+    psycopg.connect.side_effect = psycopg.OperationalError
+    with (
+        patch.object(cli, "LocalEmbedder") as model,
+        patch.object(cli, "LocalReranker") as reranker,
+    ):
+        with pytest.raises(psycopg.OperationalError):
+            run_cli(*args)
+        model.assert_not_called()
+        reranker.assert_not_called()
+
+
 def test_index_examples(run_cli):
     with patch.object(cli, "LocalEmbedder") as model, patch.object(cli, "Store") as store:
         store.return_value.sync.return_value = (3, 0)
         run_cli("index", "examples")
         model.assert_called_once_with()
-        store.assert_called_once_with("test", model.return_value)
+        store.assert_called_once_with("test", None)
+        assert store.return_value.embedder is model.return_value
         source, documents = store.return_value.sync.call_args.args
         assert source == "examples"
         assert [doc.id for doc in documents] == ["expenses.md", "laptops.md", "vacation.md"]
         assert all(doc.groups == {"staff"} for doc in documents)
+
+
+def test_reranked_server_loads_both_models(run_cli):
+    with (
+        patch.object(cli, "Store") as store,
+        patch.object(cli, "LocalEmbedder") as model,
+        patch.object(cli, "LocalReranker") as reranker,
+        patch.object(cli, "create_server") as server,
+    ):
+        run_cli("serve", "--mode", "reranked")
+        model.assert_called_once_with()
+        assert store.return_value.embedder is model.return_value
+        reranker.assert_called_once_with()
+        server.assert_called_once_with(
+            store.return_value, ["staff"], Mode.RERANKED, reranker.return_value
+        )
+        store.return_value.close.assert_called_once_with()
 
 
 def test_words_search_without_model(run_cli):
