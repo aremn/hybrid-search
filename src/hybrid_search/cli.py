@@ -36,7 +36,9 @@ def main() -> None:
 
     if args.command == "index":
         # Not resolve(): a link to the current release keeps its own name when it moves to the next.
-        source = args.source or os.path.basename(os.path.abspath(args.folder))
+        source = args.source
+        if source is None:
+            source = os.path.basename(os.path.abspath(args.folder))
         try:
             validate_source(source)
         except ValueError as error:

@@ -70,6 +70,8 @@ def split(text: str) -> list[str]:
 
 
 def validate_source(source: str) -> None:
+    if not source.strip():
+        raise ValueError("A source name cannot be empty")
     if "/" in source:
         # Otherwise syncing "a" would delete the documents of "a/b".
         raise ValueError(f"A source name cannot contain a slash: {source}")

@@ -87,7 +87,8 @@ uv run hybrid-search serve --group staff    # MCP at http://127.0.0.1:9100/mcp
 
 `index` makes the index match the folder, so documents of deleted files disappear from the answers.
 The folder's name tells sources apart. Give two folders with the same name different `--source` names,
-or the second one replaces the first.
+or the second one replaces the first. An explicitly empty `--source` stops indexing so an unset
+shell variable cannot accidentally replace the default source.
 
 The models are small and run on a CPU: `bge-small-en-v1.5` for vectors and
 `ms-marco-MiniLM-L-6-v2` as the reranker (`--mode reranked`). They download on first use.

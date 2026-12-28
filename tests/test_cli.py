@@ -71,15 +71,24 @@ def test_connection_failure_skips_models(run_cli, args):
         reranker.assert_not_called()
 
 
-def test_index_examples(run_cli):
+@pytest.mark.parametrize("source", ["", "   "])
+def test_empty_explicit_source_cannot_replace_the_default_index(run_cli, source):
+    with pytest.raises(SystemExit, match="source"):
+        run_cli("index", "examples", "--source", source)
+
+
+@pytest.mark.parametrize(
+    ("args", "source"), [((), "examples"), (("--source", "handbook"), "handbook")]
+)
+def test_index_examples(run_cli, args, source):
     with patch.object(cli, "LocalEmbedder") as model, patch.object(cli, "Store") as store:
         store.return_value.sync.return_value = (3, 0)
-        run_cli("index", "examples")
+        run_cli("index", "examples", *args)
         model.assert_called_once_with()
         store.assert_called_once_with("test", None)
         assert store.return_value.embedder is model.return_value
-        source, documents = store.return_value.sync.call_args.args
-        assert source == "examples"
+        actual_source, documents = store.return_value.sync.call_args.args
+        assert actual_source == source
         assert [doc.id for doc in documents] == ["expenses.md", "laptops.md", "vacation.md"]
         assert all(doc.groups == {"staff"} for doc in documents)
 
